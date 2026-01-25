@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Project R | Dashboard</title>
+
+  <!-- External stylesheet -->
+  <link rel="stylesheet" href="/css/dashboard.css?v=wiki2" />
+</head>
+
+<body>
+  <!-- Global toast stack -->
+  <div id="toast"></div>
+
+  <div class="app">
+    <!-- LEFT SIDEBAR -->
+    <aside class="sidebar">
+      <div class="logo">Project R</div>
+      <nav class="nav">
+        <button class="nav-item active" id="navHome">
+          <span class="icon">🏠</span>
+          <span>Home</span>
+        </button>
+        <!-- Removed Trendy & Latest -->
+        <!-- Notifications and Saved posts removed per UI update -->
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="sidebar-actions">
+          <button class="btn-outline" onclick="goToProfile()">Go to profile</button>
+          <button class="btn-danger" onclick="logout()">Log out</button>
+        </div>
+        <div class="sidebar-footer">
+          Project R - Early prototype<br />
+          Search a subject to get started.
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN COLUMN -->
+    <main class="main">
+      <!-- Top search for subjects -->
+      <header class="top-bar">
+        <div class="top-bar-row">
+          <div class="top-logo-mobile">
+            <button id="mobileMenuBtn" class="mobile-menu-btn" type="button" aria-label="Open navigation">
+              <span></span><span></span><span></span>
+            </button>
+            Project R
+          </div>
+          <div class="search-bar-group">
+            <div class="search-wrapper">
+              <input
+                id="searchInput"
+                class="search-input"
+                type="text"
+                placeholder="Search anything..."
+                autocomplete="off"
+              />
+              <span class="search-icon" aria-hidden="true">
+                <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="9" cy="9" r="6" />
+                  <line x1="13.5" y1="13.5" x2="18" y2="18" />
+                </svg>
+              </span>
+              <div id="suggestions" class="suggestions" style="display:none;"></div>
+            </div>
+            <button id="topProfileBtn" class="top-profile-btn" aria-label="Profile" onclick="goToProfile()">
+              <span id="topProfileIcon" class="top-profile-icon">?</span>
+            </button>
+          </div>
+        </div>
+        <div id="searchStatus" class="search-status">
+          Type to search existing topics. Items with a ✓ are verified; you can also create a new one.
+        </div>
+      </header>
+
+      <!-- Subject / feed area -->
+      <section class="feed">
+        <div id="feedContent" class="feed-placeholder">
+          Start by searching a topic or community. Verified items show a ✓ badge; you can also create a new one for review.
+        </div>
+      </section>
+    </main>
+
+    <!-- RIGHT PROFILE PANEL -->
+    <aside class="right-panel">
+      <!-- Right-side Activity Panel -->
+      <div id="activityPanel" class="card" style="padding:12px 12px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+          <h3 style="margin:0; font-size:15px;">Your activity</h3>
+        </div>
+
+        <div id="activityTabs" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+          <button class="actTab" data-tab="myReviews">Your reviews</button>
+          <button class="actTab" data-tab="upvotedReviews">Reviews you upvoted</button>
+          <button class="actTab" data-tab="downvotedReviews">Reviews you downvoted</button>
+          <button class="actTab" data-tab="repliedReviews">Reviews you commented on</button>
+          <button class="actTab" data-tab="subjectsCreated">Subjects you created</button>
+        </div>
+
+        <div id="activityListPanel">
+          <div class="review-card">Select a tab to load your activity.</div>
+        </div>
+      </div>
+
+      <!-- Notifications Panel -->
+      <div id="notificationPanel" class="card" style="padding:12px 12px; margin-top:10px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+          <h3 style="margin:0; font-size:15px;">Notifications</h3>
+        </div>
+        <div id="notificationList" class="notification-list">
+          <div class="review-card">Loading notifications.</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <div id="mobileScrim" class="mobile-scrim" aria-hidden="true"></div>
+
+  <script src="/js/dashboard.js?v=wiki2" defer></script>
+
+  <!-- Create Subject Modal -->
+  <div id="createSubjectModal" class="modal-backdrop" style="display:none;">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Create subject</h3>
+        <button class="modal-close" id="createModalClose" aria-label="Close">×</button>
+      </div>
+
+      <div class="modal-body">
+        <label class="modal-label">Subject name</label>
+        <input id="createSubjectNameInput" class="modal-input" type="text" readonly />
+
+        <label class="modal-label" style="margin-top:10px;">Brief description (optional)</label>
+        <textarea id="createSubjectDescInput" class="modal-textarea" placeholder="Add a short one-liner so others recognize this subject…"></textarea>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn-outline" id="createModalCancel">Cancel</button>
+        <button class="btn-primary" id="createModalSubmit">Create</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
+
+

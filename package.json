@@ -1,0 +1,13 @@
+{
+  "name": "fivrate-frontend",
+  "version": "1.0.0",
+  "description": "FivRate Frontend - Cloudflare Pages",
+  "main": "index.html",
+  "scripts": {
+    "serve": "python -m http.server 8000",
+    "test": "echo \"No tests configured yet\""
+  },
+  "keywords": [],
+  "authors": [],
+  "license": "MIT"
+}

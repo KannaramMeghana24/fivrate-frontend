@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Project R · Admin</title>
+
+<link rel="stylesheet" href="/css/dashboard.css"/>
+
+<style>
+  :root{
+    --ring:#e5e7eb;
+    --muted:#6b7280;
+    --radius:14px;
+    --gap:12px;
+    --pad:14px;
+  }
+
+  body{ background:#f4f5fb; }
+
+  /* --- layout: keep sidebar from expanding with content --- */
+  .shell{
+    max-width:1100px;
+    margin:24px auto;
+    padding:0 16px;
+    display:grid;
+    grid-template-columns:260px 1fr;
+    gap:16px;
+    align-items:flex-start;              /* key */
+  }
+  @media (max-width:960px){
+    .shell{ grid-template-columns:1fr; }
+  }
+
+  .card{ background:#fff; border:1px solid var(--ring); border-radius:var(--radius); }
+
+  .side{
+    padding:var(--pad);
+    align-self:start;
+    position:sticky; top:16px;           /* nice UX */
+    height:max-content;
+  }
+
+  .content{ align-self:start; }
+  .nav button{ width:100%; text-align:left; margin-top:8px; }
+
+  .btn{
+    height:34px; padding:0 12px; border-radius:10px;
+    border:1px solid var(--ring); background:#111827; color:#fff; cursor:pointer;
+  }
+  .btn.light{ background:#fff; color:#111827; }
+  .btn.danger{ background:#fff; color:#b91c1c; border-color:#fecaca; }
+
+  .muted{ color:var(--muted); font-size:12px; }
+
+  .content .head{
+    display:flex; align-items:center; justify-content:space-between;
+    border-bottom:1px solid var(--ring); padding:var(--pad);
+  }
+  .content .body{ padding:var(--pad); }
+
+  .stack{ display:grid; gap:var(--gap); }
+
+  .row{
+    display:flex; align-items:start; justify-content:space-between; gap:10px;
+    padding:10px 12px; border:1px solid var(--ring); border-radius:12px; background:#fafafa;
+  }
+
+  .title{ font-weight:600; }
+  .sub{ font-size:12px; color:var(--muted); }
+  .pill{ padding:2px 8px; border:1px solid var(--ring); border-radius:999px; font-size:12px; background:#fff; }
+
+  .empty{
+    padding:18px; text-align:center; color:var(--muted);
+    border:1px dashed var(--ring); border-radius:12px; background:#fcfcfc;
+  }
+
+  input[type="text"]{
+    width:100%; height:34px; padding:0 10px; border:1px solid var(--ring); border-radius:10px; background:#fff;
+  }
+</style>
+</head>
+
+<body>
+<div id="toast"></div>
+
+<div class="shell">
+  <!-- LEFT -->
+  <aside class="card side stack">
+    <div>
+      <div style="font-weight:700">Admin</div>
+      <div class="muted">Only users in <code>ADMIN_USERS</code>.</div>
+    </div>
+
+    <div class="stack">
+      <div class="muted">Admin email</div>
+      <input id="adminEmail" type="text" placeholder="admin"/>
+      <div class="muted">Included with each admin action.</div>
+    </div>
+
+    <div class="nav stack">
+      <button class="btn light" data-tab="activity">Web activity</button>
+      <button class="btn light" data-tab="subjects">Unverified subjects</button>
+      <button class="btn light" data-tab="flagged">Flagged reviews</button>
+      <button class="btn light" data-tab="deleted">Deleted reviews</button>
+      <button class="btn light" data-tab="verified">Subjects verified</button>
+    </div>
+
+    <div class="stack">
+      <div class="muted">Quick links</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn light" href="/dashboard.html">Dashboard</a>
+        <a class="btn light" href="/index.html">Log in</a>
+      </div>
+    </div>
+  </aside>
+
+  <!-- RIGHT -->
+  <section class="card content">
+    <div class="head">
+      <div id="viewTitle" style="font-weight:600">Unverified subjects</div>
+      <div><button id="refreshBtn" class="btn light">Refresh</button></div>
+    </div>
+    <div id="list" class="body stack">
+      <div class="empty">Loading…</div>
+    </div>
+  </section>
+</div>
+
+<script>
+  /* ---------- toast ---------- */
+  function showToast(msg,type="info",ms=1500){
+    const host=document.getElementById("toast")||(function(){const d=document.createElement("div");d.id="toast";document.body.appendChild(d);return d})();
+    const n=document.createElement("div"); n.className="toast-item "+type; n.textContent=msg; host.appendChild(n);
+    setTimeout(()=>{n.style.opacity="0"; n.style.transform="translateY(-6px)"; setTimeout(()=>n.remove(),200)},ms);
+  }
+
+  const $ = id => document.getElementById(id);
+  const listEl = $("list");
+  const titleEl = $("viewTitle");
+  const emailInput = $("adminEmail");
+
+  /* default admin from your .env */
+  emailInput.value = "admin";
+
+  /* helper: robust JSON fetch with explicit error message */
+  async function fetchJSON(url, options){
+    try{
+      const r = await fetch(url, options);
+      const ct = r.headers.get("content-type") || "";
+      if(!ct.includes("application/json")){
+        const text = await r.text();
+        throw new Error(`HTTP ${r.status}. Non-JSON response: ${text.slice(0,120)}…`);
+      }
+      const data = await r.json();
+      if(!r.ok || data.success === false){
+        throw new Error(data.message || `HTTP ${r.status}`);
+      }
+      return data;
+    }catch(err){
+      throw err;
+    }
+  }
+
+  let currentTab = "subjects";           // default to subjects so you see data first
+  function setEmpty(text){ listEl.innerHTML = `<div class="empty">${text}</div>`; }
+
+  /* tabs */
+  document.querySelectorAll('.nav button').forEach(b=>{
+    b.onclick = ()=>{
+      currentTab = b.dataset.tab;
+      titleEl.textContent =
+        currentTab==='activity' ? 'Web activity' :
+        currentTab==='subjects' ? 'Unverified subjects' :
+        currentTab==='flagged'  ? 'Flagged reviews' :
+        currentTab==='deleted'  ? 'Deleted reviews' :
+        'Subjects verified';
+      load();
+    };
+  });
+
+  $("refreshBtn").onclick = load;
+
+  async function load(){
+    if(currentTab==='activity') return loadActivity();
+    if(currentTab==='subjects') return loadSubjects();
+    if(currentTab==='flagged')  return loadFlagged();
+    if(currentTab==='deleted')  return loadDeleted();
+    return loadVerified();
+  }
+
+  /* ---------- ACTIVITY ---------- */
+  async function loadActivity(){
+    const email = emailInput.value.trim().toLowerCase();
+    if(!email) return setEmpty("Enter admin email.");
+    setEmpty("Loading…");
+    try{
+      const data = await fetchJSON(`/api/admin/activity?username=${encodeURIComponent(email)}&limit=100`);
+      if(!data.items.length) return setEmpty("No recent activity.");
+      listEl.innerHTML = "";
+      data.items.forEach(a=>{
+        const row = document.createElement("div");
+        row.className="row";
+        row.innerHTML = `
+          <div>
+            <div class="title">${a.type}</div>
+            <div class="sub">
+              ${new Date(a.createdAt).toLocaleString()}
+              · by ${a.actorName || "system"}
+              ${a.targetName ? " · on "+a.targetName : ""}
+            </div>
+            ${a.meta?.note ? `<div class="sub">Note: ${a.meta.note}</div>` : ""}
+          </div>
+          <span class="pill">${a.targetType || ""}</span>
+        `;
+        listEl.appendChild(row);
+      });
+    }catch(e){
+      setEmpty(`Could not load activity. ${e.message}`);
+    }
+  }
+
+  /* ---------- UNVERIFIED SUBJECTS ---------- */
+  async function loadSubjects(){
+    const email = emailInput.value.trim().toLowerCase();
+    if(!email) return setEmpty("Enter admin email.");
+    setEmpty("Loading…");
+    try{
+      const data = await fetchJSON(`/api/admin/subjects/pending?username=${encodeURIComponent(email)}`);
+      if(!data.subjects.length) return setEmpty("No unverified subjects.");
+      listEl.innerHTML = "";
+      data.subjects.forEach(s=>{
+        const row = document.createElement("div");
+        row.className="row";
+        row.innerHTML = `
+          <div>
+            <div class="title">${s.name}</div>
+            <div class="sub">
+              Created: ${new Date(s.createdAt).toLocaleString()}
+              ${s.createdBy ? " · by "+s.createdBy : ""}
+            </div>
+            <div class="sub">${s.description ? s.description : "No description"}</div>
+            <div class="sub">Reviews: ${s.ratingCount || 0} · Avg ★ ${(s.avgRating||0).toFixed(1)}</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <button class="btn" data-id="${s.id}">Verify ✓</button>
+          </div>
+        `;
+        row.querySelector("button").onclick = async ()=>{
+          const note = prompt("Add a note for verification (optional):") || "";
+          try{
+            await fetchJSON(`/api/admin/subjects/${s.id}/validate`,{
+              method:"POST",
+              headers:{ "Content-Type":"application/json" },
+              body: JSON.stringify({ username: email, note })
+            });
+            showToast("Subject verified");
+            loadSubjects();
+          }catch(e){
+            showToast(e.message || "Failed","warn");
+          }
+        };
+        listEl.appendChild(row);
+      });
+    }catch(e){
+      setEmpty(`Could not load subjects. ${e.message}`);
+    }
+  }
+
+  /* ---------- FLAGGED REVIEWS ---------- */
+  async function loadFlagged(){
+    const email = emailInput.value.trim().toLowerCase();
+    if(!email) return setEmpty("Enter admin email.");
+    setEmpty("Loading…");
+    try{
+      const data = await fetchJSON(`/api/admin/reviews/flagged?username=${encodeURIComponent(email)}`);
+      if(!data.reviews.length) return setEmpty("No flagged reviews.");
+      listEl.innerHTML = "";
+      data.reviews.forEach(v=>{
+        const row = document.createElement("div");
+        row.className="row";
+        row.innerHTML = `
+          <div>
+            <div class="title">${v.subjectName}</div>
+            <div class="sub">by ${v.author} · Flags: ${v.flagCount} · Up: ${v.upvotes} · Down: ${v.downvotes}</div>
+            <div class="sub" style="margin-top:4px">${v.text}</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <button class="btn light" onclick="open('/api/reviews/${v.id}/voters','_blank')">Voters</button>
+            <button class="btn light" onclick="open('/api/reviews/${v.id}/flaggers','_blank')">Flaggers</button>
+            <button class="btn danger" data-id="${v.id}">Delete</button>
+          </div>
+        `;
+        row.querySelector(".btn.danger").onclick = async ()=>{
+          const note = prompt("Add a note for deletion (optional):") || "";
+          if(!confirm("Confirm delete this review?")) return;
+          try{
+            await fetchJSON(`/api/admin/reviews/${v.id}`,{
+              method:"DELETE",
+              headers:{ "Content-Type":"application/json" },
+              body: JSON.stringify({ username: email, note })
+            });
+            showToast("Review deleted");
+            loadFlagged();
+          }catch(e){
+            showToast(e.message || "Failed","warn");
+          }
+        };
+        listEl.appendChild(row);
+      });
+    }catch(e){
+      setEmpty(`Could not load flagged reviews. ${e.message}`);
+    }
+  }
+
+  /* ---------- DELETED (ARCHIVED) REVIEWS ---------- */
+  async function loadDeleted(){
+    const email = emailInput.value.trim().toLowerCase();
+    if(!email) return setEmpty("Enter admin email.");
+    setEmpty("Loading…");
+    try{
+      const data = await fetchJSON(`/api/admin/reviews/deleted?username=${encodeURIComponent(email)}`);
+      if(!data.reviews.length) return setEmpty("No deleted reviews.");
+      listEl.innerHTML = "";
+      data.reviews.forEach(a=>{
+        const row = document.createElement("div");
+        row.className="row";
+        row.innerHTML = `
+          <div>
+            <div class="title">${a.subjectName}</div>
+            <div class="sub">by ${a.author} · ★ ${a.rating ?? "-"} · Deleted by ${a.deletedBy || "admin"} on ${new Date(a.deletedAt).toLocaleString()}</div>
+            <div class="sub">Reason: ${a.note || "—"}</div>
+            <div class="sub" style="margin-top:4px">${a.text}</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <button class="btn" ${a.restored ? "disabled" : ""} data-id="${a.archiveId}">${a.restored ? "Restored" : "Undo delete"}</button>
+          </div>
+        `;
+        const undoBtn = row.querySelector("button[data-id]");
+        if(undoBtn && !a.restored){
+          undoBtn.onclick = async ()=>{
+            const note = prompt("Add a note for undo (optional):") || "";
+            if(!confirm("Restore this review?")) return;
+            try{
+              await fetchJSON(`/api/admin/reviews/${a.archiveId}/undo-delete`,{
+                method:"POST",
+                headers:{ "Content-Type":"application/json" },
+                body: JSON.stringify({ username: email, note })
+              });
+              showToast("Review restored");
+              loadDeleted();
+            }catch(e){
+              showToast(e.message || "Failed","warn");
+            }
+          };
+        }
+        listEl.appendChild(row);
+      });
+    }catch(e){
+      setEmpty(`Could not load deleted reviews. ${e.message}`);
+    }
+  }
+
+  /* ---------- VERIFIED SUBJECTS ---------- */
+  async function loadVerified(){
+    const email = emailInput.value.trim().toLowerCase();
+    if(!email) return setEmpty("Enter admin email.");
+    setEmpty("Loading…");
+    try{
+      const data = await fetchJSON(`/api/admin/subjects/verified?username=${encodeURIComponent(email)}`);
+      if(!data.subjects.length) return setEmpty("No verified subjects.");
+      listEl.innerHTML = "";
+      data.subjects.forEach(s=>{
+        const row = document.createElement("div");
+        row.className="row";
+        row.innerHTML = `
+          <div>
+            <div class="title">${s.name}</div>
+            <div class="sub">Verified ${new Date(s.verifiedAt).toLocaleString()} by ${s.verifiedBy || "admin"}</div>
+            <div class="sub">Note: ${s.note || "—"}</div>
+            <div class="sub" style="margin-top:4px">${s.description || ""}</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <button class="btn danger" data-id="${s.id}">Undo verify</button>
+          </div>
+        `;
+        row.querySelector("button").onclick = async ()=>{
+          const note = prompt("Add a note for undo verification (optional):") || "";
+          if(!confirm("Mark this subject as unverified?")) return;
+          try{
+            await fetchJSON(`/api/admin/subjects/${s.id}/unvalidate`,{
+              method:"POST",
+              headers:{ "Content-Type":"application/json" },
+              body: JSON.stringify({ username: email, note })
+            });
+            showToast("Subject unverified");
+            loadVerified();
+          }catch(e){
+            showToast(e.message || "Failed","warn");
+          }
+        };
+        listEl.appendChild(row);
+      });
+    }catch(e){
+      setEmpty(`Could not load verified subjects. ${e.message}`);
+    }
+  }
+
+  /* initial load */
+  load();
+</script>
+</body>
+</html>
