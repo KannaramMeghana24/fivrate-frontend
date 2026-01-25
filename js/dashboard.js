@@ -2,7 +2,7 @@
 // Change this to your deployed Cloudflare Workers URL
 const API_BASE_URL = window.location.hostname === "localhost"
   ? "http://localhost:8787"
-  : "https://fivrate-api.your-account.workers.dev"; // TODO: replace with your Workers URL
+  : "https://fivrate-api.fivrate-api.workers.dev"; // TODO: replace with your Workers URL
 
 // Monkey-patch fetch to route relative /api/* to Workers automatically
 (function () {
